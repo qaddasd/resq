@@ -1,27 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-/**
- * ResQ — учебный демо-прототип приложения экстренной помощи.
- *
- * Дизайн-система: Apple-inspired (см. src/index.css).
- *   • Палитра: #0071E3 primary / #1D1D1F text / #EDEDF2 border / #FFFFFF surface
- *   • Типографика: SF Pro Display/Text + системные fallback'ы
- *   • Контейнер: max-width 1262px
- *   • Кнопки: pill (rounded-full), 44px min-height
- *   • Карточки: 0px радиус (sharp corners), 1px solid #EDEDF2, без теней
- *   • Sticky-навигация: rgba(255,255,255,0.8) + backdrop-blur, всегда видна
- *
- * SOS-кнопка интенсивно красная (Apple System Red #FF3B30) — это критический
- * emergency-элемент, для которого красный обязателен по семантике.
- *
- * Никаких реальных вызовов экстренных служб, никакого backend.
- * Все «отправки» — визуальная имитация для презентации.
- */
-
-// ──────────────────────────────────────────────────────────
-// Иконки (минимальные, в стиле SF Symbols / iOS)
-// ──────────────────────────────────────────────────────────
-
 type IconProps = React.SVGProps<SVGSVGElement>;
 
 const stroke = {
@@ -117,16 +95,8 @@ const IconMenu = (p: IconProps) => (
   </svg>
 );
 
-// ──────────────────────────────────────────────────────────
-// Утилиты
-// ──────────────────────────────────────────────────────────
-
 const formatTime = (d: Date) =>
   d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-
-// ──────────────────────────────────────────────────────────
-// Этапы обработки SOS-заявки
-// ──────────────────────────────────────────────────────────
 
 type StageKey = "photo" | "gps" | "analysis" | "dispatch" | "done";
 
@@ -134,7 +104,7 @@ interface Stage {
   key: StageKey;
   title: string;
   hint: string;
-  duration: number; // мс
+  duration: number;
 }
 
 const STAGES: Stage[] = [
@@ -144,12 +114,7 @@ const STAGES: Stage[] = [
   { key: "dispatch", title: "Заявка отправлена",     hint: "Уведомление ближайших служб помощи",    duration: 1100 },
 ];
 
-// Высота sticky-навигации — используется для scroll-margin
 const NAV_HEIGHT = 56;
-
-// ──────────────────────────────────────────────────────────
-// Главный компонент
-// ──────────────────────────────────────────────────────────
 
 export default function App() {
   return (
@@ -169,15 +134,10 @@ export default function App() {
   );
 }
 
-// ──────────────────────────────────────────────────────────
-// NavBar — всегда виден, frosted glass, 44px content
-// ──────────────────────────────────────────────────────────
-
 function NavBar() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<string>("top");
 
-  // Простой scroll-spy, чтобы подсвечивать активный пункт меню
   useEffect(() => {
     const ids = ["top", "demo", "how", "features", "safety"];
     const onScroll = () => {
@@ -195,7 +155,6 @@ function NavBar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Закрываем мобильное меню после клика
   const onNavClick = () => setOpen(false);
 
   const links: { id: string; label: string }[] = [
@@ -218,7 +177,6 @@ function NavBar() {
           </span>
         </a>
 
-        {/* Desktop nav */}
         <nav className="hidden md:flex items-center gap-1">
           {links.map((l) => {
             const isActive = active === l.id;
@@ -256,7 +214,6 @@ function NavBar() {
         </div>
       </div>
 
-      {/* Mobile drawer */}
       {open && (
         <div className="md:hidden border-t border-black/[0.08] bg-white/95 backdrop-blur">
           <nav className="mx-auto flex max-w-[1262px] flex-col px-5 py-2">
@@ -296,10 +253,6 @@ function LogoMark({ className = "" }: { className?: string }) {
   );
 }
 
-// ──────────────────────────────────────────────────────────
-// Hero
-// ──────────────────────────────────────────────────────────
-
 function Hero() {
   return (
     <section
@@ -338,7 +291,6 @@ function Hero() {
             </a>
           </div>
 
-          {/* Метрики-доверия */}
           <dl className="mt-10 grid max-w-md grid-cols-3 gap-3">
             {[
               { k: "<3 сек", v: "до отправки" },
@@ -358,7 +310,6 @@ function Hero() {
           </dl>
         </div>
 
-        {/* Mockup экрана */}
         <div className="relative mx-auto w-full max-w-[420px] lg:max-w-none lg:justify-self-end">
           <PhoneMockup />
         </div>
@@ -366,10 +317,6 @@ function Hero() {
     </section>
   );
 }
-
-// ──────────────────────────────────────────────────────────
-// Mockup телефона
-// ──────────────────────────────────────────────────────────
 
 function PhoneMockup() {
   const [now, setNow] = useState<Date>(new Date());
@@ -381,13 +328,10 @@ function PhoneMockup() {
 
   return (
     <div className="float-slow relative">
-      {/* Корпус */}
       <div className="relative mx-auto aspect-[9/19] w-full max-w-[360px] rounded-[3rem] bg-[#1d1d1f] p-2 shadow-[0_30px_60px_-25px_rgba(0,0,0,0.25)]">
         <div className="absolute left-1/2 top-3 z-20 h-7 w-28 -translate-x-1/2 rounded-full bg-black" />
 
-        {/* Экран */}
         <div className="relative h-full w-full overflow-hidden rounded-[2.5rem] bg-white">
-          {/* Status bar */}
           <div className="flex items-center justify-between px-7 pt-3 text-[11px] font-semibold text-[#1d1d1f]">
             <span>{formatTime(now)}</span>
             <span className="flex items-center gap-1">
@@ -404,7 +348,6 @@ function PhoneMockup() {
             </h3>
           </div>
 
-          {/* Карточка GPS */}
           <div className="mx-5 mt-5 border border-[#ededf2] bg-white p-3">
             <div className="flex items-center gap-3">
               <span className="grid h-9 w-9 place-items-center rounded-full bg-[rgba(0,113,227,0.1)] text-[#0071e3]">
@@ -421,7 +364,6 @@ function PhoneMockup() {
             </div>
           </div>
 
-          {/* Большая SOS-кнопка (декоративный mockup) */}
           <div className="relative mx-5 mt-6 grid place-items-center">
             <div className="sos-ring absolute h-44 w-44 rounded-full border border-[#ff3b30]/40" />
             <div
@@ -444,7 +386,6 @@ function PhoneMockup() {
             Нажмите и удерживайте, чтобы отправить
           </p>
 
-          {/* Док-плашки */}
           <div className="mx-5 mt-5 grid grid-cols-3 gap-2">
             {[
               { Icon: IconCamera, label: "Фото" },
@@ -461,7 +402,6 @@ function PhoneMockup() {
             ))}
           </div>
 
-          {/* Home indicator */}
           <div className="absolute inset-x-0 bottom-2 mx-auto h-1 w-28 rounded-full bg-[#1d1d1f]/85" />
         </div>
       </div>
@@ -469,12 +409,8 @@ function PhoneMockup() {
   );
 }
 
-// ──────────────────────────────────────────────────────────
-// Демо-секция (интерактив)
-// ──────────────────────────────────────────────────────────
-
 function DemoSection() {
-  // Состояние демо-приложения
+
   const [photo, setPhoto] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [stage, setStage] = useState<StageKey | "idle">("idle");
@@ -497,7 +433,6 @@ function DemoSection() {
     };
   }, []);
 
-  // Имитация запуска SOS — последовательность статусов с таймерами
   const startSOS = () => {
     if (isProcessing) return;
     setCompletedAt(null);
@@ -538,7 +473,6 @@ function DemoSection() {
     setPhoto(url);
   };
 
-  // Hold-to-send: нажать и удерживать ~700мс — это защищает от случайных тапов
   const onPressStart = () => {
     if (isProcessing || isDone) return;
     setHolding(true);
@@ -574,7 +508,6 @@ function DemoSection() {
         />
 
         <div className="mt-12 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          {/* Левая колонка: форма */}
           <div className="border border-[#ededf2] bg-white p-6 sm:p-8">
             <div className="flex items-center justify-between">
               <h3 className="text-[20px] font-semibold leading-7 tracking-tight text-[#1d1d1f]">
@@ -586,7 +519,6 @@ function DemoSection() {
               </span>
             </div>
 
-            {/* Загрузка фото */}
             <div className="mt-7">
               <label className="block text-[12px] font-semibold leading-4 text-[#1d1d1f]">
                 Фотография ситуации
@@ -642,7 +574,6 @@ function DemoSection() {
               </div>
             </div>
 
-            {/* Комментарий */}
             <div className="mt-6">
               <label
                 htmlFor="comment"
@@ -664,7 +595,6 @@ function DemoSection() {
               </div>
             </div>
 
-            {/* GPS */}
             <div className="mt-3 border border-[#ededf2] bg-white p-3">
               <div className="flex items-center gap-3">
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-[rgba(0,113,227,0.1)] text-[#0071e3]">
@@ -684,7 +614,6 @@ function DemoSection() {
               </div>
             </div>
 
-            {/* Кнопка SOS (hold-to-send) */}
             <div className="mt-8 grid place-items-center">
               <div className="relative grid place-items-center">
                 {!isProcessing && !isDone && (
@@ -729,7 +658,6 @@ function DemoSection() {
             </div>
           </div>
 
-          {/* Правая колонка: статус-панель */}
           <StatusPanel
             stage={stage}
             stageIndex={stageIndex}
@@ -745,10 +673,6 @@ function DemoSection() {
     </section>
   );
 }
-
-// ──────────────────────────────────────────────────────────
-// Status panel
-// ──────────────────────────────────────────────────────────
 
 interface StatusPanelProps {
   stage: StageKey | "idle";
@@ -786,7 +710,6 @@ function StatusPanel({
         </span>
       </div>
 
-      {/* Прогресс-бар */}
       <div className="mt-6">
         <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6e6e73]">
           <span>Прогресс</span>
@@ -800,7 +723,6 @@ function StatusPanel({
         </div>
       </div>
 
-      {/* Этапы */}
       <ol className="mt-6 space-y-2.5">
         {STAGES.map((s, i) => {
           const order: (StageKey | "idle")[] = [
@@ -864,7 +786,6 @@ function StatusPanel({
         })}
       </ol>
 
-      {/* Резюме / success */}
       {isDone ? (
         <SuccessBlock
           requestId={requestId}
@@ -998,10 +919,6 @@ function generateRequestId() {
   return `RQ-${t}-${r}`;
 }
 
-// ──────────────────────────────────────────────────────────
-// Как это работает
-// ──────────────────────────────────────────────────────────
-
 function HowItWorks() {
   const steps = [
     { n: "01", Icon: IconUsers,  title: "Замечаете проблему",  text: "Прохожему стало плохо — вы рядом и хотите быстро помочь." },
@@ -1047,10 +964,6 @@ function HowItWorks() {
     </section>
   );
 }
-
-// ──────────────────────────────────────────────────────────
-// Возможности
-// ──────────────────────────────────────────────────────────
 
 function Features() {
   const items = [
@@ -1099,7 +1012,6 @@ function Features() {
           ))}
         </div>
 
-        {/* Дополнительная плашка-метрика */}
         <div className="mt-px grid gap-px border border-[#ededf2] bg-[#ededf2] sm:grid-cols-3">
           {[
             { Icon: IconClock, k: "≈ 7 мин",       v: "среднее время прибытия помощи в городе" },
@@ -1121,10 +1033,6 @@ function Features() {
     </section>
   );
 }
-
-// ──────────────────────────────────────────────────────────
-// Безопасность / дисклеймер
-// ──────────────────────────────────────────────────────────
 
 function Disclaimer() {
   return (
@@ -1174,10 +1082,6 @@ function Disclaimer() {
   );
 }
 
-// ──────────────────────────────────────────────────────────
-// Footer
-// ──────────────────────────────────────────────────────────
-
 function Footer() {
   return (
     <footer className="border-t border-[#ededf2] bg-[#fbfbfd] px-5 py-10">
@@ -1208,10 +1112,6 @@ function Footer() {
     </footer>
   );
 }
-
-// ──────────────────────────────────────────────────────────
-// Section header
-// ──────────────────────────────────────────────────────────
 
 function SectionHeader({
   eyebrow,
