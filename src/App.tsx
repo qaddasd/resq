@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type IconProps = React.SVGProps<SVGSVGElement>;
 
@@ -98,6 +98,134 @@ const IconMenu = (p: IconProps) => (
 const formatTime = (d: Date) =>
   d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
+type GeoStatus = "idle" | "requesting" | "granted" | "denied" | "unavailable";
+
+interface LocationSnapshot {
+  status: GeoStatus;
+  lat: number | null;
+  lon: number | null;
+  accuracy: number | null;
+  place: string | null;
+  error: string | null;
+}
+
+const FALLBACK_LAT = 43.6532;
+const FALLBACK_LON = 51.1583;
+const FALLBACK_PLACE = "Актау, Казахстан";
+
+const formatLat = (lat: number) =>
+  `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? "N" : "S"}`;
+const formatLon = (lon: number) =>
+  `${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? "E" : "W"}`;
+const formatAccuracy = (m: number) =>
+  m >= 1000 ? `±${(m / 1000).toFixed(1)} км` : `±${Math.round(m)} м`;
+
+async function reverseGeocode(
+  lat: number,
+  lon: number,
+  signal: AbortSignal,
+): Promise<string | null> {
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ru`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const data: {
+      city?: string;
+      locality?: string;
+      principalSubdivision?: string;
+      countryName?: string;
+    } = await res.json();
+    const town = data.city || data.locality || data.principalSubdivision;
+    const country = data.countryName;
+    if (town && country) return `${town}, ${country}`;
+    return town || country || null;
+  } catch {
+    return null;
+  }
+}
+
+const GEO_OPTS: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 12_000,
+  maximumAge: 30_000,
+};
+
+const supportsGeolocation = () =>
+  typeof window !== "undefined" && "geolocation" in navigator;
+
+function useGeolocation() {
+  const [loc, setLoc] = useState<LocationSnapshot>(() => ({
+    status: supportsGeolocation() ? "requesting" : "unavailable",
+    lat: null,
+    lon: null,
+    accuracy: null,
+    place: null,
+    error: supportsGeolocation()
+      ? null
+      : "Геолокация не поддерживается этим браузером",
+  }));
+  const abortRef = useRef<AbortController | null>(null);
+
+  const handleSuccess = useCallback((pos: GeolocationPosition) => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    setLoc({
+      status: "granted",
+      lat: latitude,
+      lon: longitude,
+      accuracy,
+      place: null,
+      error: null,
+    });
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    reverseGeocode(latitude, longitude, ctrl.signal).then((place) => {
+      if (!place) return;
+      setLoc((prev) =>
+        prev.status === "granted" ? { ...prev, place } : prev,
+      );
+    });
+  }, []);
+
+  const handleError = useCallback((err: GeolocationPositionError) => {
+    const denied = err.code === err.PERMISSION_DENIED;
+    setLoc({
+      status: denied ? "denied" : "unavailable",
+      lat: null,
+      lon: null,
+      accuracy: null,
+      place: null,
+      error: err.message,
+    });
+  }, []);
+
+  const request = useCallback(() => {
+    if (!supportsGeolocation()) {
+      setLoc({
+        status: "unavailable",
+        lat: null,
+        lon: null,
+        accuracy: null,
+        place: null,
+        error: "Геолокация не поддерживается этим браузером",
+      });
+      return;
+    }
+    setLoc((prev) => ({ ...prev, status: "requesting", error: null }));
+    navigator.geolocation.getCurrentPosition(handleSuccess, handleError, GEO_OPTS);
+  }, [handleSuccess, handleError]);
+
+  useEffect(() => {
+    if (!supportsGeolocation()) return;
+    navigator.geolocation.getCurrentPosition(handleSuccess, handleError, GEO_OPTS);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [handleSuccess, handleError]);
+
+  return { loc, request };
+}
+
 type StageKey = "photo" | "gps" | "analysis" | "dispatch" | "done";
 
 interface Stage {
@@ -117,13 +245,15 @@ const STAGES: Stage[] = [
 const NAV_HEIGHT = 56;
 
 export default function App() {
+  const { loc, request: requestLocation } = useGeolocation();
+
   return (
     <div className="min-h-full bg-white text-[#1d1d1f]">
       <NavBar />
 
       <main>
-        <Hero />
-        <DemoSection />
+        <Hero loc={loc} />
+        <DemoSection loc={loc} requestLocation={requestLocation} />
         <HowItWorks />
         <Features />
         <Disclaimer />
@@ -253,7 +383,7 @@ function LogoMark({ className = "" }: { className?: string }) {
   );
 }
 
-function Hero() {
+function Hero({ loc }: { loc: LocationSnapshot }) {
   return (
     <section
       id="top"
@@ -311,20 +441,28 @@ function Hero() {
         </div>
 
         <div className="relative mx-auto w-full max-w-[420px] lg:max-w-none lg:justify-self-end">
-          <PhoneMockup />
+          <PhoneMockup loc={loc} />
         </div>
       </div>
     </section>
   );
 }
 
-function PhoneMockup() {
+function PhoneMockup({ loc }: { loc: LocationSnapshot }) {
   const [now, setNow] = useState<Date>(new Date());
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(id);
   }, []);
+
+  const isLive = loc.status === "granted" && loc.lat !== null && loc.lon !== null;
+  const place = isLive ? loc.place ?? "Текущее местоположение" : FALLBACK_PLACE;
+  const lat = isLive ? loc.lat! : FALLBACK_LAT;
+  const lon = isLive ? loc.lon! : FALLBACK_LON;
+  const acc =
+    isLive && loc.accuracy !== null ? formatAccuracy(loc.accuracy) : "±12 м";
+  const isRequesting = loc.status === "requesting" || loc.status === "idle";
 
   return (
     <div className="float-slow relative">
@@ -355,10 +493,12 @@ function PhoneMockup() {
               </span>
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-semibold text-[#1d1d1f]">
-                  Актау, Казахстан
+                  {isRequesting ? "Определяем местоположение…" : place}
                 </p>
                 <p className="truncate text-[11px] text-[#6e6e73]">
-                  43.65° N · 51.16° E · ±12 м
+                  {isRequesting
+                    ? "разрешите доступ"
+                    : `${formatLat(lat)} · ${formatLon(lon)} · ${acc}`}
                 </p>
               </div>
             </div>
@@ -409,7 +549,13 @@ function PhoneMockup() {
   );
 }
 
-function DemoSection() {
+function DemoSection({
+  loc,
+  requestLocation,
+}: {
+  loc: LocationSnapshot;
+  requestLocation: () => void;
+}) {
 
   const [photo, setPhoto] = useState<string | null>(null);
   const [comment, setComment] = useState("");
@@ -417,11 +563,17 @@ function DemoSection() {
   const [progress, setProgress] = useState(0);
   const [requestId, setRequestId] = useState<string>("");
   const [completedAt, setCompletedAt] = useState<Date | null>(null);
+  const [completedLoc, setCompletedLoc] = useState<LocationSnapshot | null>(null);
   const [holding, setHolding] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const holdTimer = useRef<number | null>(null);
   const stageTimers = useRef<number[]>([]);
+  const locRef = useRef(loc);
+
+  useEffect(() => {
+    locRef.current = loc;
+  }, [loc]);
 
   const isProcessing = stage !== "idle" && stage !== "done";
   const isDone = stage === "done";
@@ -436,6 +588,7 @@ function DemoSection() {
   const startSOS = () => {
     if (isProcessing) return;
     setCompletedAt(null);
+    setCompletedLoc(null);
     setRequestId(generateRequestId());
     setProgress(0);
     setStage("photo");
@@ -451,6 +604,7 @@ function DemoSection() {
         setProgress(Math.round((elapsed / total) * 100));
         if (next === "done") {
           setCompletedAt(new Date());
+          setCompletedLoc(locRef.current);
           setProgress(100);
         }
       }, elapsed);
@@ -464,6 +618,7 @@ function DemoSection() {
     setStage("idle");
     setProgress(0);
     setCompletedAt(null);
+    setCompletedLoc(null);
     setRequestId("");
   };
 
@@ -595,24 +750,8 @@ function DemoSection() {
               </div>
             </div>
 
-            <div className="mt-3 border border-[#ededf2] bg-white p-3">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-[rgba(0,113,227,0.1)] text-[#0071e3]">
-                  <IconPin className="h-5 w-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
-                    Актау, Казахстан
-                  </p>
-                  <p className="truncate text-[12px] text-[#6e6e73]">
-                    43.65° N · 51.16° E · точность ±12 м
-                  </p>
-                </div>
-                <span className="hidden items-center gap-1 border border-[#ededf2] bg-white px-2 py-1 text-[11px] font-medium text-[#34c759] sm:inline-flex">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#34c759]" /> Точно
-                </span>
-              </div>
-            </div>
+            <GpsCard loc={loc} requestLocation={requestLocation} />
+
 
             <div className="mt-8 grid place-items-center">
               <div className="relative grid place-items-center">
@@ -666,6 +805,7 @@ function DemoSection() {
             comment={comment}
             requestId={requestId}
             completedAt={completedAt}
+            completedLoc={completedLoc}
             onReset={reset}
           />
         </div>
@@ -682,6 +822,7 @@ interface StatusPanelProps {
   comment: string;
   requestId: string;
   completedAt: Date | null;
+  completedLoc: LocationSnapshot | null;
   onReset: () => void;
 }
 
@@ -693,6 +834,7 @@ function StatusPanel({
   comment,
   requestId,
   completedAt,
+  completedLoc,
   onReset,
 }: StatusPanelProps) {
   const isIdle = stage === "idle";
@@ -792,6 +934,7 @@ function StatusPanel({
           comment={comment}
           photo={photo}
           completedAt={completedAt}
+          completedLoc={completedLoc}
           onReset={onReset}
         />
       ) : (
@@ -823,14 +966,30 @@ function SuccessBlock({
   comment,
   photo,
   completedAt,
+  completedLoc,
   onReset,
 }: {
   requestId: string;
   comment: string;
   photo: string | null;
   completedAt: Date | null;
+  completedLoc: LocationSnapshot | null;
   onReset: () => void;
 }) {
+  const isLive =
+    completedLoc?.status === "granted" &&
+    completedLoc.lat !== null &&
+    completedLoc.lon !== null;
+  const place = isLive
+    ? completedLoc!.place ?? "Текущее местоположение"
+    : FALLBACK_PLACE;
+  const lat = isLive ? completedLoc!.lat! : FALLBACK_LAT;
+  const lon = isLive ? completedLoc!.lon! : FALLBACK_LON;
+  const accLine =
+    isLive && completedLoc!.accuracy !== null
+      ? ` · ${formatAccuracy(completedLoc!.accuracy!)}`
+      : "";
+  const isDemoLocation = !isLive;
   return (
     <div className="rise-in mt-6 border border-[#ededf2] bg-white p-5">
       <div className="flex items-start gap-4">
@@ -865,10 +1024,10 @@ function SuccessBlock({
             </div>
             <div className="col-span-2 border border-[#ededf2] p-2.5">
               <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6e6e73]">
-                Локация
+                {isDemoLocation ? "Локация (демо)" : "Локация"}
               </dt>
               <dd className="text-[13px] text-[#1d1d1f]">
-                Актау · 43.65° N, 51.16° E
+                {place} · {formatLat(lat)}, {formatLon(lon)}{accLine}
               </dd>
             </div>
             {comment.trim() && (
@@ -917,6 +1076,92 @@ function generateRequestId() {
   const t = Date.now().toString(36).toUpperCase().slice(-4);
   const r = Math.random().toString(36).toUpperCase().slice(2, 6);
   return `RQ-${t}-${r}`;
+}
+
+function GpsCard({
+  loc,
+  requestLocation,
+}: {
+  loc: LocationSnapshot;
+  requestLocation: () => void;
+}) {
+  const isLive = loc.status === "granted" && loc.lat !== null && loc.lon !== null;
+  const isRequesting = loc.status === "requesting" || loc.status === "idle";
+  const isDenied = loc.status === "denied";
+  const isUnavailable = loc.status === "unavailable";
+
+  const place = isLive ? loc.place ?? "Текущее местоположение" : FALLBACK_PLACE;
+  const lat = isLive ? loc.lat! : FALLBACK_LAT;
+  const lon = isLive ? loc.lon! : FALLBACK_LON;
+  const accText =
+    isLive && loc.accuracy !== null
+      ? `точность ${formatAccuracy(loc.accuracy)}`
+      : "точность ±12 м";
+
+  return (
+    <div className="mt-3 border border-[#ededf2] bg-white p-3">
+      <div className="flex items-center gap-3">
+        <span
+          className={`grid h-10 w-10 place-items-center rounded-full ${
+            isRequesting
+              ? "bg-[rgba(0,113,227,0.1)] text-[#0071e3]"
+              : isLive
+                ? "bg-[rgba(0,113,227,0.1)] text-[#0071e3]"
+                : "bg-[#ededf2] text-[#6e6e73]"
+          }`}
+        >
+          {isRequesting ? (
+            <span className="block h-3.5 w-3.5 rounded-full border-2 border-[#0071e3] border-t-transparent spin" />
+          ) : (
+            <IconPin className="h-5 w-5" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          {isRequesting ? (
+            <>
+              <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                Определяем местоположение…
+              </p>
+              <p className="truncate text-[12px] text-[#6e6e73]">
+                Разрешите доступ к геолокации в браузере.
+              </p>
+            </>
+          ) : isLive ? (
+            <>
+              <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                {place}
+              </p>
+              <p className="truncate text-[12px] text-[#6e6e73]">
+                {formatLat(lat)} · {formatLon(lon)} · {accText}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+                {isDenied ? "Геолокация отключена" : "Геолокация недоступна"}
+              </p>
+              <p className="truncate text-[12px] text-[#6e6e73]">
+                Демо: {FALLBACK_PLACE} · {formatLat(FALLBACK_LAT)} · {formatLon(FALLBACK_LON)}
+              </p>
+            </>
+          )}
+        </div>
+        {isLive ? (
+          <span className="hidden items-center gap-1 border border-[#ededf2] bg-white px-2 py-1 text-[11px] font-medium text-[#34c759] sm:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#34c759]" /> Точно
+          </span>
+        ) : (isDenied || isUnavailable) ? (
+          <button
+            type="button"
+            onClick={requestLocation}
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-[#0071e3] bg-white px-3 text-[12px] font-semibold text-[#0071e3] transition hover:bg-[rgba(0,113,227,0.05)]"
+          >
+            Включить
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 function HowItWorks() {
