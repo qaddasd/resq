@@ -1,73 +1,70 @@
-# React + TypeScript + Vite
+# ResQ — учебный демо-прототип
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+> Быстрая помощь рядом. Apple-style сайт-прототип приложения экстренной помощи.
+> NIS Aktau, 2026.
 
-Currently, two official plugins are available:
+ResQ — концепт мобильного приложения, в котором пользователь может за пару секунд сообщить о человеке, которому стало плохо: загрузить фото, добавить короткий комментарий, увидеть примерное GPS-местоположение и нажать большую кнопку SOS. После нажатия приложение красиво имитирует обработку заявки: получение фото → определение координат → анализ ситуации → отправка → success.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## ⚠️ Это демонстрация
 
-## React Compiler
+Это **учебный прототип**. Он:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **не вызывает** реальные экстренные службы и **не заменяет** звонок по номеру 112;
+- не отправляет данные на бэкенд (никакого backend нет);
+- ничего не сохраняет — фото и текст остаются на устройстве пользователя.
 
-## Expanding the ESLint configuration
+В настоящей экстренной ситуации звоните **112**.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Стек
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- Vite 8 · React 19 · TypeScript
+- Tailwind CSS v4 (`@tailwindcss/vite`)
+- Без runtime-зависимостей кроме `react`/`react-dom`
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Дизайн-система
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Прототип построен по Apple-inspired дизайн-системе:
+
+- Палитра: `#0071E3` primary (hover `#006EDB`, active `#0076DF`), текст `#1D1D1F` / `#333336` / `#6E6E73`, бордеры `#EDEDF2`, поверхность `#FFFFFF`.
+- Типографика: SF Pro Display/Text → Inter fallback. Display Hero 40–64 px / 600, Body 17 px / 400, Eyebrow 12 px / 600.
+- Кнопки: pill-форма (`rounded-full`), 44 px минимальная высота, primary blue / secondary outline.
+- Карточки: 0 px радиус, `1px solid #EDEDF2`, без тяжёлых теней.
+- Inputs: 8 px радиус с focus-ring `0 0 0 3px rgba(0,113,227,0.1)`.
+- Контейнер max-width 1262 px, сетка 1 → 2 → 3 колонки.
+- Sticky-навигация: `rgba(255,255,255,0.8)` + `backdrop-filter: blur` — всегда видна.
+- SOS-кнопка специально окрашена в Apple System Red (`#FF3B30`) — это критический emergency-элемент по семантике.
+
+## Запуск
+
+```bash
+npm install
+npm run dev      # dev-сервер на http://localhost:5173
+npm run build    # production build в /dist
+npm run lint     # ESLint
+npm run preview  # локальный preview production-сборки
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Структура
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+src/
+  App.tsx       # все секции прототипа в одном файле (Hero, Demo, How, Features, Disclaimer, Footer)
+  index.css     # дизайн-токены, glass, анимации SOS
+  main.tsx      # Vite/React bootstrap
+public/
+  favicon.svg
+```
+
+## Что есть в прототипе
+
+- **Hero** с iPhone-mockup и пульсирующей SOS-кнопкой.
+- **Демо** — интерактив: загрузка фото с превью, textarea с комментарием, mock GPS (Актау, 43.65° N · 51.16° E), hold-to-send SOS, 4-этапный анимированный процесс и success-экран с ID заявки.
+- **Как работает** — 4 шага сценария.
+- **Возможности** — 6 карточек преимуществ + блок метрик (≈ 7 мин, AI-приоритет, ближайшие).
+- **Безопасность** — дисклеймер с тремя плашками («Нет backend», «Нет 112», «Нет данных»).
+- **Footer** с навигацией.
+- Адаптив, `prefers-reduced-motion`, smooth-scroll, scrollspy в навигации.
+
+## Лицензия
+
+Учебный проект. Использование на свой страх и риск.
